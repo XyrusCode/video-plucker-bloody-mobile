@@ -283,7 +283,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                     v.text("files-title", "Downloaded", native.Style { color: c.ink, ..TITLE })
                     v.button("refresh", "Refresh", .Refresh, native.Style { color: c.primary, ..GHOST_BUTTON })
                 }
-                v.text("files-dest", DEST, native.Style { color: c.muted, font_size: 11.0, selectable: true })
+                v.text("files-dest", DEST, native.Style { color: c.muted, font_size: 11.0 })
                 if s.files.len() == 0 {
                     v.col("files-empty", native.Style { background: c.surface, border_color: c.border, ..CARD }) { v =>
                         v.text("files-empty-title", "Nothing saved here yet", native.Style { color: c.ink, ..HEADING })
