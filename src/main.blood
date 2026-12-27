@@ -215,6 +215,11 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     v.on_return(.Return)
     if !s.loaded { v.call("bloody-jobs", "storage", "get", "[\"bloody-jobs\"]") { move r => .Loaded(r.ok, r.body.clone()) } }
     if !s.ready { v.call("prepare", "PluckEngine", "prepare", "[]") { move r => .Prepared(r.ok, r.body.clone()) } }
+    if s.pending {
+        let url = s.url.trim().clone()
+        let args: Vec<str> = [url]
+        v.call("analyze", "PluckEngine", "analyze", std.json.encode(args)) { move r => .Analyzed(r.ok, r.body.clone()) }
+    }
     v.listen("progress", "PluckEngine", "progress", "[]") { move r =>
         let e = std.json.decode<ProgressEvent>(r.body) catch { _ => ProgressEvent {} }
         .Progress(e.id, e.percent, e.eta, e.line.clone())
