@@ -27,8 +27,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # The runner image ships the Android SDK (ANDROID_HOME=/usr/local/lib/android/sdk);
+      # android-actions/setup-android fails on modern SDKs, so rely on the preinstalled one.
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
