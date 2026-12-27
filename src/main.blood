@@ -114,7 +114,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
         }
         .Progress(id, percent, eta, line) => {
-            let mut found = false
+            let found = false
             for i in 0..s.jobs.len() {
                 if s.jobs[i].id == id {
                     s.jobs[i].percent = percent
