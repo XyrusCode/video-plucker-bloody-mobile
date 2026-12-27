@@ -1,0 +1,346 @@
+namespace app
+
+const DEST: str = "/storage/emulated/0/Download/Video Plucker Bloody"
+
+priv fn quality_label(i: u64) -> str {
+    match i {
+        0 => "best"
+        1 => "1080"
+        2 => "720"
+        _ => "audio"
+    }
+}
+
+priv fn quality_count() -> u64 { 4 }
+
+@derive(Eq, std.Json)
+pub struct Job {
+    id: str = ""
+    title: str = ""
+    url: str = ""
+    quality: str = "best"
+    status: str = "active"
+    percent: f64 = 0.0
+    eta: i64 = 0
+    message: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct ProgressEvent {
+    id: str = ""
+    percent: f64 = 0.0
+    eta: i64 = 0
+    line: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct ResultEvent {
+    id: str = ""
+    message: str = ""
+    dest: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct State {
+    tab: u64 = 0
+    url: str = ""
+    quality: u64 = 0
+    ready: bool = false
+    loaded: bool = false
+    pending: bool = false
+    jobs: Vec<Job> = []
+    files: Vec<str> = []
+    notice: str = ""
+}
+
+@derive(Eq)
+pub enum Msg {
+    Tab(u64)
+    Url(str)
+    Quality(u64)
+    Pluck
+    Prepared(bool, str)
+    Analyzed(bool, str)
+    Started(str, bool, str)
+    Progress(str, f64, i64, str)
+    Finished(str)
+    Failed(str, str)
+    Cancel(str)
+    Loaded(bool, str)
+    Files(bool, str)
+    Refresh
+    Link(str)
+    Leave
+    Return
+    Clear
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Tab(i) => { s.tab = i }
+        .Url(t) => { s.url = move t }
+        .Quality(i) => {
+            s.quality = i
+            cmds.haptic(.Select)
+        }
+        .Prepared(ok, body) => {
+            s.ready = ok
+            if !ok { s.notice = "Engine not ready: ${body}".to_string() }
+        }
+        .Analyzed(ok, body) => {
+            s.pending = false
+            if !ok {
+                s.notice = "Could not read this link"
+                return
+            }
+            let title = title_from(body)
+            let fresh: Vec<Job> = [Job { id: "${cmds.time()}".to_string(), title, url: s.url.clone(), quality: quality_label(s.quality).clone(), status: "starting", percent: 0.0, eta: 0, message: "" }]
+            for old in move s.jobs { fresh.push(old) }
+            s.jobs = move fresh
+            s.url = ""
+            s.notice = ""
+            cmds.save("bloody-jobs", std.json.encode(s.jobs))
+            cmds.haptic(.Light)
+        }
+        .Started(id, ok, body) => {
+            if !ok {
+                for i in 0..s.jobs.len() {
+                    if s.jobs[i].id == id {
+                        s.jobs[i].status = "failed"
+                        s.jobs[i].message = "Could not start: ${body}"
+                    }
+                }
+                s.notice = "Could not start download: ${body}"
+            }
+        }
+        .Progress(id, percent, eta, line) => {
+            let mut found = false
+            for i in 0..s.jobs.len() {
+                if s.jobs[i].id == id {
+                    s.jobs[i].percent = percent
+                    s.jobs[i].eta = eta
+                    s.jobs[i].message = line.clone()
+                    s.jobs[i].status = "active"
+                    found = true
+                }
+            }
+            if !found { return }
+        }
+        .Finished(id) => {
+            for i in 0..s.jobs.len() {
+                if s.jobs[i].id == id {
+                    s.jobs[i].status = "done"
+                    s.jobs[i].percent = 100.0
+                    s.jobs[i].message = "Saved to Downloads"
+                }
+            }
+            cmds.save("bloody-jobs", std.json.encode(s.jobs))
+            cmds.haptic(.Success)
+        }
+        .Failed(id, reason) => {
+            for i in 0..s.jobs.len() {
+                if s.jobs[i].id == id {
+                    s.jobs[i].status = "failed"
+                    s.jobs[i].message = reason.clone()
+                }
+            }
+            s.notice = reason
+            cmds.save("bloody-jobs", std.json.encode(s.jobs))
+        }
+        .Cancel(id) => {
+            cmds.call("PluckEngine", "cancel", std.json.encode([id]))
+            s.jobs.retain { job => job.id != id }
+            cmds.save("bloody-jobs", std.json.encode(s.jobs))
+        }
+        .Loaded(ok, body) => {
+            if ok { s.jobs = std.json.decode<Vec<Job>>(body) catch { _ => [] } }
+            s.loaded = true
+        }
+        .Files(ok, body) => {
+            if ok { s.files = std.json.decode<Vec<str>>(body) catch { _ => [] } }
+        }
+        .Refresh => cmds.send(.Pluck)
+        .Link(url) => {
+            let parts = url.split("url=")
+            if parts.len() < 2 { return }
+            s.url = parts[1].clone()
+            s.tab = 0
+        }
+        .Leave => cmds.save("bloody-jobs", std.json.encode(s.jobs))
+        .Return => ()
+        .Clear => {
+            s.jobs.retain { job => job.status == "active" || job.status == "starting" }
+            cmds.save("bloody-jobs", std.json.encode(s.jobs))
+        }
+        .Pluck => {
+            let url = s.url.trim().clone()
+            if url.len() == 0 {
+                s.notice = "Paste a link to pluck"
+                return
+            }
+            if url.contains("tiktok.com/photo/") {
+                s.notice = "TikTok photo slideshows are not supported"
+                return
+            }
+            if !s.ready {
+                s.notice = "Engine is still preparing"
+                return
+            }
+            if s.pending {
+                return
+            }
+            s.pending = true
+            s.notice = "Checking link..."
+        }
+    }
+}
+
+@derive(Eq, std.Json)
+priv struct VideoTitle { title: str = "" }
+
+priv fn title_from(body: str) -> str {
+    let info = std.json.decode<VideoTitle>(body) catch { _ => VideoTitle {} }
+    if info.title.len() > 0 { info.title } else { "Video" }
+}
+
+pub fn draw(s: State, mut v: native.View<Msg>) {
+    let c = colors(v.env.dark)
+    v.status_bar(if v.env.dark { .Light } else { .Dark })
+
+    // Root-level work: survives tab switches and screen changes.
+    v.on_link { move url => .Link(move url) }
+    v.on_leave(.Leave)
+    v.on_return(.Return)
+    if !s.loaded { v.load("bloody-jobs") { move r => .Loaded(r.ok, r.body.clone()) } }
+    if !s.ready { v.call("prepare", "PluckEngine", "prepare", "[]") { move r => .Prepared(r.ok, r.body.clone()) } }
+    v.listen("progress", "PluckEngine", "progress", "[]") { move r =>
+        let e = std.json.decode<ProgressEvent>(r.body) catch { _ => ProgressEvent {} }
+        .Progress(e.id, e.percent, e.eta, e.line.clone())
+    }
+    v.listen("finished", "PluckEngine", "finished", "[]") { move r =>
+        let e = std.json.decode<ResultEvent>(r.body) catch { _ => ResultEvent {} }
+        .Finished(e.id)
+    }
+    v.listen("failed", "PluckEngine", "failed", "[]") { move r =>
+        let e = std.json.decode<ResultEvent>(r.body) catch { _ => ResultEvent {} }
+        .Failed(e.id, e.message.clone())
+    }
+    if s.tab == 1 {
+        v.call("files", "PluckEngine", "listFiles", std.json.encode([DEST])) { move r => .Files(r.ok, r.body.clone()) }
+    }
+    for i in 0..s.jobs.len() {
+        if s.jobs[i].status == "starting" {
+            let id = s.jobs[i].id.clone()
+            let quality = s.jobs[i].quality.clone()
+            let url = s.jobs[i].url.clone()
+            let args: Vec<str> = [id.clone(), url, quality, DEST.to_string()]
+            v.call("start-${id}", "PluckEngine", "start", std.json.encode(args)) { move r => .Started(id.clone(), r.ok, r.body.clone()) }
+        }
+    }
+
+    v.tabs("tabs", native.Tabs { tint: c.primary }) { v =>
+        v.tab("pluck", native.Tab { title: "Pluck", symbol: "arrow.down.circle.fill", icon: "pluck.png" }, s.tab == 0, .Tab(0)) { v =>
+            v.scroll("pluck-page", native.Style { flex: 1.0, background: c.bg, padding_top: v.env.top + 16.0, padding_bottom: v.env.bottom + 24.0, padding_x: 20.0, gap: 16.0 }) { v =>
+                v.col("hero", native.Style { background: c.surface, gradient_to: c.raised, border_color: c.border, ..HERO }) { v =>
+                    v.row("brand", native.Style { gap: 10.0, align: .Center }) { v =>
+                        v.space("mark", native.Style { width: 12.0, height: 12.0, radius: 6.0, background: c.primary })
+                        v.text("wordmark", "Video Plucker", native.Style { color: c.ink, font_size: 20.0, weight: .Bold, letter_spacing: -0.4 })
+                        v.space("chip", native.Style { width: 6.0, height: 6.0, radius: 3.0, background: c.accent })
+                        v.text("bloody", "BLOODY", native.Style { color: c.primary, font_size: 11.0, weight: .Bold, letter_spacing: 1.0 })
+                    }
+                    v.text("headline", "Pluck anything.", native.Style { color: c.ink, ..TITLE })
+                    v.text("subtitle", "Paste a video link, choose a quality, and let it run in the background.", native.Style { color: c.subtle, ..BODY })
+                    v.field("url", s.url, native.Field { placeholder: "https://...", keyboard: .Url, autocorrect: false }, native.Style { background: c.raised, border_color: c.border, color: c.ink, ..FIELD }) { move t => .Url(move t) }
+                    v.on_submit(.Pluck)
+                    v.row("qualities", native.Style { gap: 8.0 }) { v =>
+                        for i in 0..quality_count() { quality_chip(i, quality_label(i), s.quality == i, c, mut v) }
+                    }
+                    v.button("pluck", "Pluck video", .Pluck, native.Style { background: c.primary, color: ON_CRIMSON, ..PRIMARY_BUTTON })
+                    if s.notice.len() > 0 {
+                        v.text("notice", s.notice, native.Style { color: c.bad, ..BODY })
+                    }
+                }
+                if s.jobs.len() > 0 {
+                    v.row("queue-head", native.Style { justify: .Between, align: .Center }) { v =>
+                        v.text("queue-title", "Transfers", native.Style { color: c.ink, ..HEADING })
+                        v.button("clear", "Clear finished", .Clear, native.Style { color: c.subtle, ..GHOST_BUTTON })
+                    }
+                    v.feed("jobs", s.jobs.len(), { _ => 112.0 }, native.Style { gap: 12.0 }) { v, i => job_card(s.jobs[i], c, mut v) }
+                } else {
+                    v.col("empty", native.Style { background: c.surface, border_color: c.border, ..CARD }) { v =>
+                        v.text("empty-title", "No transfers yet", native.Style { color: c.ink, ..HEADING })
+                        v.text("empty-note", "A link above becomes a live transfer card with speed, ETA and progress.", native.Style { color: c.muted, ..BODY })
+                    }
+                }
+            }
+        }
+        v.tab("files", native.Tab { title: "Files", symbol: "folder.fill", icon: "files.png" }, s.tab == 1, .Tab(1)) { v =>
+            v.scroll("files-page", native.Style { flex: 1.0, background: c.bg, padding_top: v.env.top + 16.0, padding_bottom: v.env.bottom + 24.0, padding_x: 20.0, gap: 16.0 }) { v =>
+                v.row("files-head", native.Style { justify: .Between, align: .Center }) { v =>
+                    v.text("files-title", "Downloaded", native.Style { color: c.ink, ..TITLE })
+                    v.button("refresh", "Refresh", .Refresh, native.Style { color: c.primary, ..GHOST_BUTTON })
+                }
+                v.text("files-dest", DEST, native.Style { color: c.muted, font_size: 11.0, selectable: true })
+                if s.files.len() == 0 {
+                    v.col("files-empty", native.Style { background: c.surface, border_color: c.border, ..CARD }) { v =>
+                        v.text("files-empty-title", "Nothing saved here yet", native.Style { color: c.ink, ..HEADING })
+                        v.text("files-empty-note", "Finished downloads appear in your Downloads folder.", native.Style { color: c.muted, ..BODY })
+                    }
+                } else {
+                    v.feed("files-list", s.files.len(), { _ => 62.0 }, native.Style { gap: 10.0 }) { v, i =>
+                        v.row("file-${i}", native.Style { background: c.surface, border_color: c.border, radius: 16.0, padding: 14.0 }) { v =>
+                            v.space("dot", native.Style { width: 8.0, height: 8.0, radius: 4.0, background: c.ok })
+                            v.lines("name", s.files[i], 2, native.Style { color: c.ink, flex: 1.0, font_size: 14.0, padding_x: 10.0 })
+                        }
+                    }
+                }
+            }
+        }
+        v.tab("settings", native.Tab { title: "Settings", symbol: "gearshape.fill", icon: "settings.png" }, s.tab == 2, .Tab(2)) { v =>
+            v.scroll("settings-page", native.Style { flex: 1.0, background: c.bg, padding_top: v.env.top + 16.0, padding_bottom: v.env.bottom + 24.0, padding_x: 20.0, gap: 16.0 }) { v =>
+                v.text("settings-title", "Settings", native.Style { color: c.ink, ..TITLE })
+                v.col("engine-card", native.Style { background: c.surface, border_color: c.border, ..CARD }) { v =>
+                    v.text("engine-label", "ENGINE", native.Style { color: c.muted, ..LABEL })
+                    v.row("engine-state", native.Style { gap: 10.0, align: .Center }) { v =>
+                        v.space("engine-dot", native.Style { width: 9.0, height: 9.0, radius: 5.0, background: if s.ready { c.ok } else { c.warn } })
+                        v.text("engine-name", if s.ready { "yt-dlp · ffmpeg ready" } else { "Preparing engine" }, native.Style { color: c.ink, ..HEADING })
+                    }
+                    v.text("engine-note", "Runs in a foreground service so downloads continue when Blood is not drawing.", native.Style { color: c.subtle, ..BODY })
+                }
+                v.col("about-card", native.Style { background: c.surface, border_color: c.border, ..CARD }) { v =>
+                    v.text("about-label", "ABOUT", native.Style { color: c.muted, ..LABEL })
+                    v.text("about-name", "Video Plucker Bloody", native.Style { color: c.ink, ..HEADING })
+                    v.text("about-note", "Crimson & Ash · Blood Native · Android", native.Style { color: c.subtle, ..BODY })
+                }
+            }
+        }
+    }
+}
+
+priv fn quality_chip(i: u64, label: str, active: bool, c: Colors, mut v: native.View<Msg>) {
+    let bg = if active { c.primary } else { c.raised }
+    let ink = if active { ON_CRIMSON } else { c.subtle }
+    v.col("quality-${i}", native.Style { padding_x: 14.0, padding_y: 9.0, radius: 12.0, border_width: 1.0, border_color: c.border, background: bg, press_scale: 0.96, press_opacity: 0.7 }) { v =>
+        v.on_press(.Quality(i))
+        v.text("label", label, native.Style { color: ink, font_size: 13.0, weight: .Semibold })
+    }
+}
+
+priv fn job_card(job: Job, c: Colors, mut v: native.View<Msg>) {
+    let tone = if job.status == "done" { c.ok } else if job.status == "failed" { c.bad } else { c.accent }
+    let status = if job.status == "done" { "Done" } else if job.status == "failed" { "Failed" } else if job.status == "starting" { "Starting" } else { "Downloading" }
+    v.col("job-${job.id}", native.Style { background: c.surface, border_color: c.border, ..CARD }) { v =>
+        v.row("job-top", native.Style { justify: .Between, align: .Center, gap: 8.0 }) { v =>
+            v.lines("job-title", job.title, 2, native.Style { color: c.ink, flex: 1.0, ..HEADING })
+            v.text("job-status", status, native.Style { color: tone, font_size: 12.0, weight: .Bold })
+        }
+        v.row("progress", native.Style { height: 7.0, radius: 999.0, background: c.raised }) { v =>
+            v.space("fill", native.Style { width_pct: job.percent.to_f32(), height: 7.0, radius: 999.0, background: tone })
+        }
+        v.row("job-bottom", native.Style { justify: .Between, align: .Center }) { v =>
+            v.lines("job-message", job.message, 1, native.Style { color: c.muted, flex: 1.0, ..META })
+            v.text("job-percent", "${job.percent.to_u64()}%", native.Style { color: c.ink, ..META })
+            v.button("cancel-${job.id}", "Cancel", .Cancel(job.id.clone()), native.Style { color: c.bad, ..GHOST_BUTTON })
+        }
+    }
+}

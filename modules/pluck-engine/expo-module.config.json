@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["tech.xyruscode.ytplucker.bloody.PluckEngineModule"]
+  }
+}

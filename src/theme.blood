@@ -1,0 +1,88 @@
+namespace app
+
+// Crimson & Ash: ash-black / oxblood surfaces, arterial crimson identity,
+// ember-lit active transfers, jade / amber / rose status semantics.
+const DARK_BG: native.Color = native.rgb(0x0B0809)
+const DARK_SURFACE: native.Color = native.rgb(0x171012)
+const DARK_RAISED: native.Color = native.rgb(0x221619)
+const DARK_BORDER: native.Color = native.rgb(0x3A262B)
+const DARK_INK: native.Color = native.rgb(0xF9F3F1)
+const DARK_SUBTLE: native.Color = native.rgb(0xC7B3B5)
+const DARK_MUTED: native.Color = native.rgb(0x9B8488)
+
+const LIGHT_BG: native.Color = native.rgb(0xFBF7F5)
+const LIGHT_SURFACE: native.Color = native.rgb(0xFFFFFF)
+const LIGHT_RAISED: native.Color = native.rgb(0xF0E3E1)
+const LIGHT_BORDER: native.Color = native.rgb(0xDFCBCA)
+const LIGHT_INK: native.Color = native.rgb(0x1C1012)
+const LIGHT_SUBTLE: native.Color = native.rgb(0x573F44)
+const LIGHT_MUTED: native.Color = native.rgb(0x735B60)
+
+const CRIMSON: native.Color = native.rgb(0xE11D48)
+const CRIMSON_DARK: native.Color = native.rgb(0xC41236)
+const CRIMSON_SOFT: native.Color = native.rgb(0x431520)
+const EMBER: native.Color = native.rgb(0xFF6A3D)
+const EMBER_DARK: native.Color = native.rgb(0xC2471B)
+const AMBER: native.Color = native.rgb(0xF5B23A)
+const AMBER_DARK: native.Color = native.rgb(0x9A6308)
+const JADE: native.Color = native.rgb(0x2FD08A)
+const JADE_DARK: native.Color = native.rgb(0x126B49)
+const ROSE: native.Color = native.rgb(0xFF5C7A)
+const ROSE_DARK: native.Color = native.rgb(0xB3173C)
+const ON_CRIMSON: native.Color = native.rgb(0xFFF7F6)
+
+@derive(Copy, Eq)
+pub struct Colors {
+    pub bg: native.Color = native.CLEAR
+    pub surface: native.Color = native.CLEAR
+    pub raised: native.Color = native.CLEAR
+    pub border: native.Color = native.CLEAR
+    pub ink: native.Color = native.CLEAR
+    pub subtle: native.Color = native.CLEAR
+    pub muted: native.Color = native.CLEAR
+    pub primary: native.Color = native.CLEAR
+    pub accent: native.Color = native.CLEAR
+    pub warn: native.Color = native.CLEAR
+    pub ok: native.Color = native.CLEAR
+    pub bad: native.Color = native.CLEAR
+    pub soft: native.Color = native.CLEAR
+}
+
+pub fn colors(dark: bool) -> Colors {
+    if dark {
+        Colors {
+            bg: DARK_BG, surface: DARK_SURFACE, raised: DARK_RAISED, border: DARK_BORDER,
+            ink: DARK_INK, subtle: DARK_SUBTLE, muted: DARK_MUTED,
+            primary: CRIMSON, accent: EMBER, warn: AMBER, ok: JADE, bad: ROSE, soft: CRIMSON_SOFT,
+        }
+    } else {
+        Colors {
+            bg: LIGHT_BG, surface: LIGHT_SURFACE, raised: LIGHT_RAISED, border: LIGHT_BORDER,
+            ink: LIGHT_INK, subtle: LIGHT_SUBTLE, muted: LIGHT_MUTED,
+            primary: CRIMSON_DARK, accent: EMBER_DARK, warn: AMBER_DARK, ok: JADE_DARK,
+            bad: ROSE_DARK, soft: native.rgb(0xFBE1E6),
+        }
+    }
+}
+
+pub const CARD: native.Style = native.Style {
+    radius: 22.0, border_width: 1.0, padding: 16.0, gap: 10.0, shadow_y: 8.0, shadow_blur: 22.0,
+}
+pub const PILL: native.Style = native.Style { radius: 999.0, padding_x: 12.0, padding_y: 4.0 }
+pub const FIELD: native.Style = native.Style {
+    height: 54.0, padding_x: 16.0, radius: 16.0, border_width: 1.0, font_size: 16.0,
+}
+pub const PRIMARY_BUTTON: native.Style = native.Style {
+    padding_y: 16.0, radius: 16.0, font_size: 16.0, weight: .Semibold, press_scale: 0.97,
+}
+pub const GHOST_BUTTON: native.Style = native.Style {
+    padding_x: 14.0, padding_y: 10.0, radius: 12.0, font_size: 14.0, weight: .Semibold,
+    press_opacity: 0.6,
+}
+pub const HERO: native.Style = native.Style { radius: 26.0, padding: 20.0, gap: 14.0 }
+pub const TITLE: native.Style = native.Style { font_size: 26.0, line_height: 32.0, weight: .Bold, letter_spacing: -0.6 }
+pub const HEADING: native.Style = native.Style { font_size: 17.0, line_height: 22.0, weight: .Semibold }
+pub const BODY: native.Style = native.Style { font_size: 14.0, line_height: 20.0 }
+pub const LABEL: native.Style = native.Style { font_size: 12.0, weight: .Semibold, letter_spacing: 0.6 }
+pub const META: native.Style = native.Style { font_size: 12.0, tabular: true }
+pub const METRIC: native.Style = native.Style { font_size: 28.0, weight: .Bold, tabular: true }

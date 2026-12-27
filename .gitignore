@@ -1,0 +1,30 @@
+node_modules/
+
+# Expo
+.expo/
+dist/
+expo-env.d.ts
+
+# Blood
+.blood/
+.blood-native/
+workspace.blood
+
+# Native projects (generated)
+/android
+/ios
+
+# Vendor / signing / artifacts
+vendor/
+*.jks
+*.keystore
+*.apk
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.env*.local
+
+# OS / logs
+.DS_Store
+npm-debug.*

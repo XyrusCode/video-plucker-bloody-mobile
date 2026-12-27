@@ -1,0 +1,61 @@
+namespace app
+
+test "quality labels map to chips" {
+    assert quality_label(0) == "best"
+    assert quality_label(1) == "1080"
+    assert quality_label(2) == "720"
+    assert quality_label(3) == "audio"
+    assert quality_count() == 4
+}
+
+test "pluck with an empty url is refused" {
+    let t = native.Test.open<State, Msg>(State { ready: true }, draw, on)
+    t.tap("tabs/pluck/pluck-page/hero/pluck")
+    assert t.text("tabs/pluck/pluck-page/hero/notice") == "Paste a link to pluck"
+    assert t.app.state.jobs.len() == 0
+}
+
+test "a quality chip selects the format" {
+    let t = native.Test.open<State, Msg>(State { ready: true }, draw, on)
+    t.tap("tabs/pluck/pluck-page/hero/qualities/quality-2")
+    assert t.app.state.quality == 2
+}
+
+test "a link opens the pluck tab with the url filled" {
+    let t = native.Test.open<State, Msg>(State { ready: true }, draw, on)
+    t.open_link("ytpluckerbloody://pluck?url=https://youtu.be/1")
+    assert t.app.state.url == "https://youtu.be/1"
+    assert t.app.state.tab == 0
+}
+
+test "plucking analyses the link and starts a job" {
+    let t = native.Test.open<State, Msg>(State { ready: true }, draw, on)
+    t.type_text("tabs/pluck/pluck-page/hero/url", "https://youtu.be/1")
+    t.tap("tabs/pluck/pluck-page/hero/pluck")
+    t.reply("PluckEngine", 200, "{\"title\":\"Clip\"}")
+    assert t.app.state.jobs.len() == 1
+    assert t.app.state.jobs[0].status == "starting"
+    assert t.app.state.jobs[0].quality == "best"
+    assert t.app.state.url == ""
+}
+
+test "progress moves the matching job" {
+    let t = native.Test.open<State, Msg>(State { ready: true, jobs: [Job { id: "7", title: "Clip", url: "https://x/7", quality: "best", status: "active", percent: 10.0, eta: 2, message: "" }] }, draw, on)
+    t.emit("PluckEngine", "progress", "{\"id\":\"7\",\"percent\":40.0,\"eta\":5,\"line\":\"40% of 10.5MiB\"}")
+    assert t.app.state.jobs[0].percent == 40.0
+    assert t.app.state.jobs[0].message == "40% of 10.5MiB"
+}
+
+test "finished marks the job done" {
+    let t = native.Test.open<State, Msg>(State { ready: true, jobs: [Job { id: "7", title: "Clip", url: "https://x/7", quality: "best", status: "active", percent: 99.0, eta: 0, message: "" }] }, draw, on)
+    t.emit("PluckEngine", "finished", "{\"id\":\"7\",\"dest\":\"/d\"}")
+    assert t.app.state.jobs[0].status == "done"
+    assert t.app.state.jobs[0].percent == 100.0
+}
+
+test "failed marks the job failed" {
+    let t = native.Test.open<State, Msg>(State { ready: true, jobs: [Job { id: "7", title: "Clip", url: "https://x/7", quality: "best", status: "active", percent: 12.0, eta: 0, message: "" }] }, draw, on)
+    t.emit("PluckEngine", "failed", "{\"id\":\"7\",\"message\":\"HTTP 403\"}")
+    assert t.app.state.jobs[0].status == "failed"
+    assert t.app.state.jobs[0].message == "HTTP 403"
+}
