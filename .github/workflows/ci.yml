@@ -49,7 +49,9 @@ jobs:
         run: npx expo install --check
 
       - name: Blood check
-        run: blood check
+        run: |
+          npx blood-native sync
+          blood check
 
       - name: Tests
         run: npm test
