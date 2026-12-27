@@ -7,7 +7,7 @@ group = 'tech.xyruscode.ytplucker.bloody'
 version = '0.1.0'
 
 android {
-  namespace "tech.xyruscode.ytplucker.bloody"
+  namespace "tech.xyruscode.ytplucker.bloody.pluckengine"
   defaultConfig {
     versionCode 1
     versionName "0.1.0"

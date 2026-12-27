@@ -29,7 +29,7 @@ test "a link opens the pluck tab with the url filled" {
 }
 
 test "plucking analyses the link and starts a job" {
-    let t = native.Test.open<State, Msg>(State { ready: true }, draw, on)
+    let t = native.Test.open<State, Msg>(State { ready: true, loaded: true }, draw, on)
     t.type_text("tabs/pluck/pluck-page/hero/url", "https://youtu.be/1")
     t.tap("tabs/pluck/pluck-page/hero/pluck")
     t.reply("PluckEngine", 200, "{\"title\":\"Clip\"}")

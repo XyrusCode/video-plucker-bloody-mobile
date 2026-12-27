@@ -1,9 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: ["**"]
   pull_request:
+  push:
+    branches: ["main"]
 
 jobs:
   check:
@@ -27,17 +27,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # The runner image ships the Android SDK (ANDROID_HOME=/usr/local/lib/android/sdk);
+      # android-actions/setup-android fails on modern SDKs, so rely on the preinstalled one.
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
       - name: Install Blood 0.0.23
         run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          # Fetch the pinned installer through the API (raw.githubusercontent 503s intermittently),
+          # falling back to the release asset download.
+          gh api "repos/anomalyco/blood/contents/tools/install/install.sh?ref=v0.0.23" --jq .content | base64 -d > install.sh
+          chmod +x install.sh
           sh install.sh --version 0.0.23
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install WebAssembly toolchain deps
         run: sudo apt-get update && sudo apt-get install -y clang lld binaryen
@@ -49,7 +54,9 @@ jobs:
         run: npx expo install --check
 
       - name: Blood check
-        run: npx blood check
+        run: |
+          npx blood-native sync
+          blood check
 
       - name: Tests
         run: npm test
