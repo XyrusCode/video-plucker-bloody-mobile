@@ -95,7 +95,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
             let title = title_from(body)
             let fresh: Vec<Job> = [Job { id: "${cmds.time()}", title, url: s.url.clone(), quality: quality_label(s.quality).clone(), status: "starting", percent: 0.0, eta: 0, message: "" }]
-            for old in move s.jobs { fresh.push(old) }
+            let old = std.mem.take(mut s.jobs)
+            for job in move old { fresh.push(job) }
             s.jobs = move fresh
             s.url = ""
             s.notice = ""
@@ -148,7 +149,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             cmds.save("bloody-jobs", std.json.encode(s.jobs))
         }
         .Cancel(id) => {
-            cmds.call("PluckEngine", "cancel", std.json.encode([id]))
+            let ids: Vec<str> = [id.clone()]
+            cmds.call("PluckEngine", "cancel", std.json.encode(ids))
             s.jobs.retain { job => job.id != id }
             cmds.save("bloody-jobs", std.json.encode(s.jobs))
         }
@@ -226,7 +228,8 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
         .Failed(e.id, e.message.clone())
     }
     if s.tab == 1 {
-        v.call("files", "PluckEngine", "listFiles", std.json.encode([DEST])) { move r => .Files(r.ok, r.body.clone()) }
+        let dest: Vec<str> = [DEST]
+        v.call("files", "PluckEngine", "listFiles", std.json.encode(dest)) { move r => .Files(r.ok, r.body.clone()) }
     }
     for i in 0..s.jobs.len() {
         if s.jobs[i].status == "starting" {
