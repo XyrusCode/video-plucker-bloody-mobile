@@ -2,6 +2,8 @@
 
 Android-first Video Plucker client written in [Blood](https://blood-lang.org) and rendered with [Blood Native](https://github.com/erkamyaman/blood-native) on Expo SDK 58. It uses a local Expo module (`modules/pluck-engine/`) that wraps the upstream `youtubedl-android` engine for real yt-dlp downloads on Android.
 
+CI runs `blood check`, `npm test`, `expo install --check`, `expo prebuild` and a Gradle debug build on every PR.
+
 ## Status
 
 Early alpha. Android only. iOS is out of scope because yt-dlp extraction/execution is not supported on iOS.
