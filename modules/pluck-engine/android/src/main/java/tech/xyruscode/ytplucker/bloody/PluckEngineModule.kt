@@ -5,16 +5,23 @@ import android.os.Handler
 import android.os.Looper
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /** Bridge between Blood's v.call / v.listen and the upstream youtubedl-android engine. */
 class PluckEngineModule : Module() {
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   override fun definition() = ModuleDefinition {
     Name("PluckEngine")
 
@@ -22,28 +29,50 @@ class PluckEngineModule : Module() {
 
     Constant("ENGINE_VERSION") { "youtubedl-android 0.18.1" }
 
-    OnCreate { instance = this }
-    OnDestroy { instance = null }
+    OnCreate { instance = this@PluckEngineModule }
+    OnDestroy { scope.cancel() }
 
-    AsyncFunction("prepare") Coroutine {
-      withContext(Dispatchers.IO) {
-        val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
-        YoutubeDL.getInstance().init(context)
-        FFmpeg.getInstance().init(context)
-        "ready"
+    AsyncFunction("prepare") { promise: Promise ->
+      scope.launch {
+        try {
+          withContext(Dispatchers.IO) {
+            val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
+            YoutubeDL.getInstance().init(context)
+            FFmpeg.getInstance().init(context)
+          }
+          promise.resolve("ready")
+        } catch (error: Throwable) {
+          promise.reject("PREPARE_FAILED", error.message ?: "Engine failed to prepare", error)
+        }
       }
     }
 
-    AsyncFunction("analyze") Coroutine { url: String ->
-      withContext(Dispatchers.IO) {
-        val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
-        YoutubeDL.getInstance().init(context)
-        val info = YoutubeDL.getInstance().getInfo(url)
-        YoutubeDL.objectMapper.writeValueAsString(info)
+    AsyncFunction("analyze") { url: String, promise: Promise ->
+      scope.launch {
+        try {
+          val body = withContext(Dispatchers.IO) {
+            val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
+            YoutubeDL.getInstance().init(context)
+            val info = YoutubeDL.getInstance().getInfo(url)
+            JSONObject().apply {
+              put("title", info.title ?: "Video")
+              put("uploader", info.uploader ?: JSONObject.NULL)
+              put("duration", info.duration)
+              put("thumbnail", info.thumbnail ?: JSONObject.NULL)
+              put("webpage_url", info.webpageUrl ?: url)
+              put("ext", info.ext ?: JSONObject.NULL)
+              put("width", info.width)
+              put("height", info.height)
+            }.toString()
+          }
+          promise.resolve(body)
+        } catch (error: Throwable) {
+          promise.reject("ANALYZE_FAILED", error.message ?: "Could not read this link", error)
+        }
       }
     }
 
-    AsyncFunction("start") Coroutine { id: String, url: String, quality: String, dest: String ->
+    AsyncFunction("start") { id: String, url: String, quality: String, dest: String, promise: Promise ->
       val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
       val intent = Intent(context, PluckDownloadService::class.java).apply {
         putExtra(PluckDownloadService.EXTRA_ID, id)
@@ -52,7 +81,7 @@ class PluckEngineModule : Module() {
         putExtra(PluckDownloadService.EXTRA_DEST, dest)
       }
       context.startForegroundService(intent)
-      "started"
+      promise.resolve("started")
     }
 
     Function("cancel") { id: String ->
@@ -67,11 +96,11 @@ class PluckEngineModule : Module() {
       val out = JSONArray()
       for (file in files.sortedByDescending { it.lastModified() }) {
         out.put(
-          mapOf(
-            "name" to file.name,
-            "size" to file.length(),
-            "modified" to file.lastModified(),
-          )
+          JSONObject().apply {
+            put("name", file.name)
+            put("size", file.length())
+            put("modified", file.lastModified())
+          }
         )
       }
       out.toString()
