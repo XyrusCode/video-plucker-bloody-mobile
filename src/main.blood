@@ -85,7 +85,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         }
         .Prepared(ok, body) => {
             s.ready = ok
-            if !ok { s.notice = "Engine not ready: ${body}".to_string() }
+            if !ok { s.notice = "Engine not ready: ${body}" }
         }
         .Analyzed(ok, body) => {
             s.pending = false
@@ -94,7 +94,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 return
             }
             let title = title_from(body)
-            let fresh: Vec<Job> = [Job { id: "${cmds.time()}".to_string(), title, url: s.url.clone(), quality: quality_label(s.quality).clone(), status: "starting", percent: 0.0, eta: 0, message: "" }]
+            let fresh: Vec<Job> = [Job { id: "${cmds.time()}", title, url: s.url.clone(), quality: quality_label(s.quality).clone(), status: "starting", percent: 0.0, eta: 0, message: "" }]
             for old in move s.jobs { fresh.push(old) }
             s.jobs = move fresh
             s.url = ""
@@ -211,7 +211,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     v.on_link { move url => .Link(move url) }
     v.on_leave(.Leave)
     v.on_return(.Return)
-    if !s.loaded { v.load("bloody-jobs") { move r => .Loaded(r.ok, r.body.clone()) } }
+    if !s.loaded { v.call("bloody-jobs", "storage", "get", "[\"bloody-jobs\"]") { move r => .Loaded(r.ok, r.body.clone()) } }
     if !s.ready { v.call("prepare", "PluckEngine", "prepare", "[]") { move r => .Prepared(r.ok, r.body.clone()) } }
     v.listen("progress", "PluckEngine", "progress", "[]") { move r =>
         let e = std.json.decode<ProgressEvent>(r.body) catch { _ => ProgressEvent {} }
@@ -233,7 +233,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
             let id = s.jobs[i].id.clone()
             let quality = s.jobs[i].quality.clone()
             let url = s.jobs[i].url.clone()
-            let args: Vec<str> = [id.clone(), url, quality, DEST.to_string()]
+            let args: Vec<str> = [id.clone(), url, quality, DEST.clone()]
             v.call("start-${id}", "PluckEngine", "start", std.json.encode(args)) { move r => .Started(id.clone(), r.ok, r.body.clone()) }
         }
     }
