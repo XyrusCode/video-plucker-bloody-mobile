@@ -49,7 +49,7 @@ jobs:
         run: npx expo install --check
 
       - name: Blood check
-        run: npx blood check
+        run: blood check
 
       - name: Tests
         run: npm test
