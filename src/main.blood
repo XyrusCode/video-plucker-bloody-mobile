@@ -46,6 +46,7 @@ pub struct State {
     url: str = ""
     quality: u64 = 0
     ready: bool = false
+    prep: f64 = 0.0
     loaded: bool = false
     pending: bool = false
     jobs: Vec<Job> = []
@@ -115,17 +116,18 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
         }
         .Progress(id, percent, eta, line) => {
-            let found = false
+            if id == "engine" {
+                s.prep = percent
+                return
+            }
             for i in 0..s.jobs.len() {
                 if s.jobs[i].id == id {
                     s.jobs[i].percent = percent
                     s.jobs[i].eta = eta
                     s.jobs[i].message = line.clone()
                     s.jobs[i].status = "active"
-                    found = true
                 }
             }
-            if !found { return }
         }
         .Finished(id) => {
             for i in 0..s.jobs.len() {
@@ -311,9 +313,20 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                     v.text("engine-label", "ENGINE", native.Style { color: c.muted, ..LABEL })
                     v.row("engine-state", native.Style { gap: 10.0, align: .Center }) { v =>
                         v.space("engine-dot", native.Style { width: 9.0, height: 9.0, radius: 5.0, background: if s.ready { c.ok } else { c.warn } })
-                        v.text("engine-name", if s.ready { "yt-dlp · ffmpeg ready" } else { "Preparing engine" }, native.Style { color: c.ink, ..HEADING })
+                        v.text("engine-name", if s.ready { "yt-dlp · ffmpeg ready" } else if s.prep > 0.0 { "Preparing engine" } else { "Warming up" }, native.Style { color: c.ink, ..HEADING })
+                        if !s.ready && s.prep > 0.0 {
+                            v.text("engine-pct", "${s.prep.to_u64()}%", native.Style { color: c.subtle, ..META })
+                        }
                     }
-                    v.text("engine-note", "Runs in a foreground service so downloads continue when Blood is not drawing.", native.Style { color: c.subtle, ..BODY })
+                    if !s.ready {
+                        v.row("prep", native.Style { height: 6.0, radius: 999.0, background: c.raised }) { v =>
+                            let shown = v.spring("prepfill", s.prep.to_f32(), native.SMOOTH)
+                            v.space("prepfill", native.Style { width_pct: shown, height: 6.0, radius: 999.0, background: c.warn })
+                        }
+                        v.text("engine-note", "First launch unpacks the yt-dlp engine; after that it is instant.", native.Style { color: c.muted, ..META })
+                    } else {
+                        v.text("engine-note", "Downloads run in a foreground service, so they continue when Blood is not drawing.", native.Style { color: c.subtle, ..BODY })
+                    }
                 }
                 v.col("about-card", native.Style { background: c.surface, border_color: c.border, ..CARD }) { v =>
                     v.text("about-label", "ABOUT", native.Style { color: c.muted, ..LABEL })
@@ -342,8 +355,9 @@ priv fn job_card(job: Job, c: Colors, mut v: native.View<Msg>) {
             v.lines("job-title", job.title, 2, native.Style { color: c.ink, flex: 1.0, ..HEADING })
             v.text("job-status", status, native.Style { color: tone, font_size: 12.0, weight: .Bold })
         }
-        v.row("progress", native.Style { height: 7.0, radius: 999.0, background: c.raised }) { v =>
-            v.space("fill", native.Style { width_pct: job.percent.to_f32(), height: 7.0, radius: 999.0, background: tone })
+        v.row("progress", native.Style { height: 7.0, radius: 999.0, background: c.raised, overflow: .Hidden }) { v =>
+            let shown = v.spring("jobfill-${job.id}", job.percent.to_f32(), native.SMOOTH)
+            v.space("fill", native.Style { width_pct: shown, height: 7.0, radius: 999.0, background: tone })
         }
         v.row("job-bottom", native.Style { justify: .Between, align: .Center }) { v =>
             v.lines("job-message", job.message, 1, native.Style { color: c.muted, flex: 1.0, ..META })

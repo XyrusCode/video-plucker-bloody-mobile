@@ -59,3 +59,10 @@ test "failed marks the job failed" {
     assert t.app.state.jobs[0].status == "failed"
     assert t.app.state.jobs[0].message == "HTTP 403"
 }
+
+test "engine progress goes to the prep meter, not the jobs" {
+    let t = native.Test.open<State, Msg>(State { ready: true, loaded: true }, draw, on)
+    t.emit("PluckEngine", "progress", "{\"id\":\"engine\",\"percent\":40.0,\"eta\":0,\"line\":\"Unpacking yt-dlp\"}")
+    assert t.app.state.prep == 40.0
+    assert t.app.state.jobs.len() == 0
+}
