@@ -3,14 +3,14 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'tech.xyruscode.ytplucker.bloody'
-version = '0.1.0'
+group = 'tech.xyruscode.ytplucker.bloody.pluckengine'
+version = '0.2.0'
 
 android {
   namespace "tech.xyruscode.ytplucker.bloody.pluckengine"
   defaultConfig {
-    versionCode 1
-    versionName "0.1.0"
+    versionCode 2
+    versionName "0.2.0"
     minSdkVersion 26
   }
   compileOptions {
@@ -26,9 +26,12 @@ android {
 }
 
 dependencies {
-  // Upstream youtubedl-android 0.18.1 (GPL-3.0): Python + yt-dlp + ffmpeg + QuickJS.
-  // AARs ship per-ABI native runtime; abiFilters in the app keep only arm64-v8a.
-  implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
-  implementation "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1"
+  // Vendored youtubedl-android 0.18.1 sources live in src/main/java/com/yausername
+  // (ported from video-plucker-android, patched for payload-path init + progress).
+  // Same dependency versions the upstream 0.18.1 AAR shipped with.
+  implementation "commons-io:commons-io:2.5"
+  implementation "org.apache.commons:commons-compress:1.12"
+  implementation "com.fasterxml.jackson.core:jackson-databind:2.11.1"
+  implementation "com.fasterxml.jackson.core:jackson-annotations:2.11.1"
   implementation "androidx.core:core-ktx:1.16.0"
 }

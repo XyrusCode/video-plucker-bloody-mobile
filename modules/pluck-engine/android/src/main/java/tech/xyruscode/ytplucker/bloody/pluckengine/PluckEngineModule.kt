@@ -18,7 +18,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Bridge between Blood's v.call / v.listen and the upstream youtubedl-android engine. */
+/**
+ * Bridge between Blood's v.call / v.listen and the vendored youtubedl-android engine.
+ *
+ * The APK carries only the loader stubs plus the arm64-v8a payload zips as uncompressed
+ * native libs (releases.xyruscode.com is currently serving 404s, so first-launch fetching
+ * is off). `prepare` hands those payload files to the vendored init, which unzips them
+ * into app data once, reporting progress as `progress` events with id "engine".
+ */
 class PluckEngineModule : Module() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -27,7 +34,7 @@ class PluckEngineModule : Module() {
 
     Events("progress", "finished", "failed")
 
-    Constant("ENGINE_VERSION") { "youtubedl-android 0.18.1" }
+    Constant("ENGINE_VERSION") { "youtubedl-android 0.18.1 (vendored)" }
 
     OnCreate { instance = this@PluckEngineModule }
     OnDestroy { scope.cancel() }
@@ -37,8 +44,21 @@ class PluckEngineModule : Module() {
         try {
           withContext(Dispatchers.IO) {
             val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
-            YoutubeDL.getInstance().init(context)
-            FFmpeg.getInstance().init(context)
+            val binDir = File(context.applicationInfo.nativeLibraryDir)
+            val python = File(binDir, "libpython.zip.so")
+            val ffmpeg = File(binDir, "libffmpeg.zip.so")
+            if (!python.isFile || !ffmpeg.isFile) {
+              throw IllegalStateException("Engine payload missing: this build supports arm64-v8a devices only")
+            }
+            progress(0.0, "Unpacking yt-dlp")
+            YoutubeDL.getInstance().init(context, python, ffmpeg) { fraction ->
+              progress(fraction.toDouble() * 60.0, "Unpacking yt-dlp")
+            }
+            FFmpeg.getInstance().init(ffmpeg, FFmpeg.packageDir(context.noBackupFilesDir)) { fraction ->
+              progress(60.0 + fraction.toDouble() * 40.0, "Unpacking ffmpeg")
+            }
+            progress(100.0, "Engine ready")
+            runCatching { YoutubeDL.getInstance().updateYoutubeDL(context) }
           }
           promise.resolve("ready")
         } catch (error: Throwable) {
@@ -52,9 +72,9 @@ class PluckEngineModule : Module() {
         try {
           val body = withContext(Dispatchers.IO) {
             val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
-            YoutubeDL.getInstance().init(context)
-            val info = YoutubeDL.getInstance().getInfo(url)
+            YoutubeDL.getInstance().getInfo(url)
             JSONObject().apply {
+              val info = YoutubeDL.getInstance().getInfo(url)
               put("title", info.title ?: "Video")
               put("uploader", info.uploader ?: JSONObject.NULL)
               put("duration", info.duration)
@@ -107,10 +127,14 @@ class PluckEngineModule : Module() {
     }
   }
 
+  private fun progress(percent: Double, line: String) {
+    emit("progress", mapOf("id" to "engine", "percent" to percent, "eta" to 0L, "line" to line))
+  }
+
   companion object {
     private var instance: PluckEngineModule? = null
 
-    /** Called from the foreground service on its worker thread; marshalled to the main thread. */
+    /** Called from worker threads; marshalled to the main thread. */
     fun emit(event: String, payload: Map<String, Any?>) {
       Handler(Looper.getMainLooper()).post {
         instance?.sendEvent(event, payload)

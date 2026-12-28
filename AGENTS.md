@@ -12,6 +12,8 @@ Read before a bigger change: the [Blood Native guide](https://github.com/erkamya
 - CI runs: `blood-native doctor` + `npx expo install --check` + `npx blood check` + `npm test` + `npx expo prebuild --platform android --no-install` + `cd android && ./gradlew assembleDebug`.
 - Local engine module: `modules/pluck-engine/` (upstream `youtubedl-android` 0.18.1, GPL-3.0, wrapped by a Kotlin Expo Module + foreground `DownloadService`). Blood reaches it via `v.call` / `v.listen` on `requireOptionalNativeModule("PluckEngine")`.
 - Design tokens: Crimson & Ash in `src/theme.blood` (see `DESIGN.md`).
+- Engine packaging (v0.2.0): the vendored `youtubedl-android` sources live inside `modules/pluck-engine/android/src/main/java/com/yausername/`; the APK ships only loader stubs plus the arm64-v8a payload zips as uncompressed native libs (`plugins/with-extract-native-libs.js` forces `extractNativeLibs=true` so `nativeLibraryDir` holds real files). arm64-v8a devices only, by design.
+- Recorded deviation: first-launch payload fetching is disabled because `releases.xyruscode.com` was serving 404s (even the Kotlin app's `mobile/latest/version.json`); payloads ship in the APK instead. Revisit fetch-from-R2 if the CDN recovers.
 - Recorded deviation: fixed output path `/storage/emulated/0/Download/Video Plucker Bloody` (upstream `youtubedl-android` needs a writable absolute output dir; scoped storage allows only Downloads/Documents).
 - Conventional Commits for commit messages.
 
