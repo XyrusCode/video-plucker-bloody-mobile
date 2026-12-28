@@ -74,6 +74,7 @@ pub enum Msg {
     Leave
     Return
     Clear
+    DismissNotice
 }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
@@ -176,6 +177,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.jobs.retain { job => job.status == "active" || job.status == "starting" }
             cmds.save("bloody-jobs", std.json.encode(s.jobs))
         }
+        .DismissNotice => { s.notice = "" }
         .Pluck => {
             let url = s.url.trim().clone()
             if url.len() == 0 {
@@ -259,15 +261,19 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                         v.text("bloody", "BLOODY", native.Style { color: c.primary, font_size: 11.0, weight: .Bold, letter_spacing: 1.0 })
                     }
                     v.text("headline", "Pluck anything.", native.Style { color: c.ink, ..TITLE })
-                    v.text("subtitle", "Paste a video link, choose a quality, and let it run in the background.", native.Style { color: c.subtle, ..BODY })
+                    v.text("subtitle", "Paste a link, pick a quality, then let the transfer run in the background.", native.Style { color: c.subtle, ..BODY })
                     v.field("url", s.url, native.Field { placeholder: "https://...", keyboard: .Url, autocorrect: false }, native.Style { background: c.raised, border_color: c.border, color: c.ink, ..FIELD }) { move t => .Url(move t) }
                     v.on_submit(.Pluck)
-                    v.row("qualities", native.Style { gap: 8.0 }) { v =>
+                    v.text("quality-label", "QUALITY", native.Style { color: c.muted, ..LABEL })
+                    v.row("qualities", native.Style { gap: 8.0, wrap: .Wrap }) { v =>
                         for i in 0..quality_count() { quality_chip(i, quality_label(i), s.quality == i, c, mut v) }
                     }
                     v.button("pluck", "Pluck video", .Pluck, native.Style { background: c.primary, color: ON_CRIMSON, ..PRIMARY_BUTTON })
                     if s.notice.len() > 0 {
-                        v.text("notice", s.notice, native.Style { color: c.bad, ..BODY })
+                        v.row("notice-row", native.Style { gap: 10.0, align: .Center, background: c.soft, border_color: c.border, border_width: 1.0, radius: 14.0, padding: 12.0 }) { v =>
+                            v.lines("notice", s.notice, 3, native.Style { color: c.bad, flex: 1.0, ..BODY })
+                            v.button("notice-dismiss", "Dismiss", .DismissNotice, native.Style { color: c.subtle, ..GHOST_BUTTON })
+                        }
                     }
                 }
                 if s.jobs.len() > 0 {
@@ -297,10 +303,10 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                         v.text("files-empty-note", "Finished downloads appear in your Downloads folder.", native.Style { color: c.muted, ..BODY })
                     }
                 } else {
-                    v.feed("files-list", s.files.len(), { _ => 62.0 }, native.Style { gap: 10.0 }) { v, i =>
-                        v.row("file-${i}", native.Style { background: c.surface, border_color: c.border, radius: 16.0, padding: 14.0 }) { v =>
-                            v.space("dot", native.Style { width: 8.0, height: 8.0, radius: 4.0, background: c.ok })
-                            v.lines("name", s.files[i], 2, native.Style { color: c.ink, flex: 1.0, font_size: 14.0, padding_x: 10.0 })
+                    v.feed("files-list", s.files.len(), { _ => 72.0 }, native.Style { gap: 10.0 }) { v, i =>
+                        v.row("file-${i}", native.Style { background: c.surface, border_color: c.border, border_width: 1.0, radius: 16.0, padding: 14.0, align: .Center, gap: 10.0 }) { v =>
+                            v.space("dot", native.Style { width: 10.0, height: 10.0, radius: 5.0, background: c.ok })
+                            v.lines("name", s.files[i], 2, native.Style { color: c.ink, flex: 1.0, font_size: 14.0, line_height: 20.0 })
                         }
                     }
                 }
@@ -359,10 +365,12 @@ priv fn job_card(job: Job, c: Colors, mut v: native.View<Msg>) {
             let shown = v.spring("jobfill-${job.id}", job.percent.to_f32(), native.SMOOTH)
             v.space("fill", native.Style { width_pct: shown, height: 7.0, radius: 999.0, background: tone })
         }
-        v.row("job-bottom", native.Style { justify: .Between, align: .Center }) { v =>
-            v.lines("job-message", job.message, 1, native.Style { color: c.muted, flex: 1.0, ..META })
+        v.row("job-bottom", native.Style { justify: .Between, align: .Center, gap: 8.0 }) { v =>
+            v.lines("job-message", if job.message.len() > 0 { job.message } else { "Waiting for progress" }, 1, native.Style { color: c.muted, flex: 1.0, ..META })
             v.text("job-percent", "${job.percent.to_u64()}%", native.Style { color: c.ink, ..META })
-            v.button("cancel-${job.id}", "Cancel", .Cancel(job.id.clone()), native.Style { color: c.bad, ..GHOST_BUTTON })
+            if job.status != "done" && job.status != "failed" {
+                v.button("cancel-${job.id}", "Cancel", .Cancel(job.id.clone()), native.Style { color: c.bad, ..GHOST_BUTTON })
+            }
         }
     }
 }
