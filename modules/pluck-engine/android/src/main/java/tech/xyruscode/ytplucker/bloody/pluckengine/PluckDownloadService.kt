@@ -87,8 +87,7 @@ class PluckDownloadService : Service() {
         if (url.contains("tiktok.com/photo/")) {
           throw IllegalArgumentException("TikTok photo slideshows are not supported")
         }
-        YoutubeDL.getInstance().init(applicationContext)
-        FFmpeg.getInstance().init(applicationContext)
+        EnginePrep.ensure(applicationContext)
 
         val directory = File(dest)
         if (!directory.exists() && !directory.mkdirs()) {

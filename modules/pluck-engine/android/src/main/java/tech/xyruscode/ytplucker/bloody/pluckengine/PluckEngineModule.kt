@@ -44,19 +44,7 @@ class PluckEngineModule : Module() {
         try {
           withContext(Dispatchers.IO) {
             val context = requireNotNull(appContext.reactContext) { "Android context is unavailable" }
-            val binDir = File(context.applicationInfo.nativeLibraryDir)
-            val python = File(binDir, "libpython.zip.so")
-            val ffmpeg = File(binDir, "libffmpeg.zip.so")
-            if (!python.isFile || !ffmpeg.isFile) {
-              throw IllegalStateException("Engine payload missing: this build supports arm64-v8a devices only")
-            }
-            progress(0.0, "Unpacking yt-dlp")
-            YoutubeDL.getInstance().init(context, python, ffmpeg) { fraction ->
-              progress(fraction.toDouble() * 60.0, "Unpacking yt-dlp")
-            }
-            FFmpeg.getInstance().init(ffmpeg, FFmpeg.packageDir(context.noBackupFilesDir)) { fraction ->
-              progress(60.0 + fraction.toDouble() * 40.0, "Unpacking ffmpeg")
-            }
+            EnginePrep.ensure(context) { fraction, line -> progress(fraction, line) }
             progress(100.0, "Engine ready")
             runCatching { YoutubeDL.getInstance().updateYoutubeDL(context) }
           }
